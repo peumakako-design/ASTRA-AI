@@ -181,7 +181,7 @@ const server = http.createServer(async (req, res) => {
 
 
   if (req.method === "POST" && url.pathname === "/api/summarize") {
-    if (!rateLimit(req, "summary", 20)) {
+    if (!rateLimit(req, "summary", 30)) {
       return send(res, 429, { error: "Muitas atualizações de contexto. Aguarde um pouco." }, "application/json; charset=utf-8", req);
     }
     try {
