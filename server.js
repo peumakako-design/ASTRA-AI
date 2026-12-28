@@ -103,7 +103,7 @@ function serveFile(req, res, pathname) {
 }
 
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, "http://localhost");
+  const url = new URL(req.url, "http://localhost");\n  if (req.method === "OPTIONS") {\n    const origin = req.headers.origin || "";\n    const allowedOrigin = process.env.ASTRA_FRONTEND_ORIGIN || "https://astra-ai-hwam.onrender.com";\n    if (origin !== allowedOrigin) return send(res, 403, { error: "Origem não permitida." });\n    res.writeHead(204, { "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type", "Vary": "Origin" });\n    return res.end();\n  }
   if (req.method === "GET" && url.pathname === "/api/status") {
     return send(res, 200, {
       app: "ASTRA AI",
@@ -117,10 +117,10 @@ const server = http.createServer(async (req, res) => {
     try {
       const body = await readJson(req);
       const message = String(body.message || "").trim();
-      if (!message) return send(res, 400, { error: "Escreva uma mensagem." });
-      if (message.length > 12000) return send(res, 413, { error: "A mensagem passou do limite de 12.000 caracteres." });
+      if (!message) return send(res, 400, { error: "Escreva uma mensagem." }, "application/json; charset=utf-8", req);
+      if (message.length > 12000) return send(res, 413, { error: "A mensagem passou do limite de 12.000 caracteres." }, "application/json; charset=utf-8", req);
       if (!providerReady()) {
-        return send(res, 503, { error: "O servidor está online, mas falta configurar o provedor de IA no Render (AI_BASE_URL, AI_MODEL e AI_API_KEY)." });
+        return send(res, 503, { error: "O servidor está online, mas falta configurar o provedor de IA no Render (AI_BASE_URL, AI_MODEL e AI_API_KEY)." }, "application/json; charset=utf-8", req);
       }
       const history = Array.isArray(body.history) ? body.history.slice(-12) : [];
       const messages = [
@@ -135,7 +135,7 @@ const server = http.createServer(async (req, res) => {
         { role: "user", content: message }
       ];
       const reply = await askModel(messages);
-      return send(res, 200, { reply, provider: process.env.AI_PROVIDER_NAME || "API compatível" });
+      return send(res, 200, { reply, provider: process.env.AI_PROVIDER_NAME || "API compatível" }, "application/json; charset=utf-8", req);
     } catch (error) {
       const timedOut = error.name === "AbortError";
       return send(res, timedOut ? 504 : 502, {
