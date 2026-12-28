@@ -1,9 +1,6 @@
 services:
   - type: web
     name: astra-ai
-    runtime: node
-    plan: free
-    buildCommand: cd astra-ai && npm install
-    startCommand: cd astra-ai && npm start
-    healthCheckPath: /api/status
+    runtime: static
+    staticPublishPath: ./public
     autoDeploy: true
