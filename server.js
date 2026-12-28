@@ -1,0 +1,154 @@
+const http = require("node:http");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const PORT = Number(process.env.PORT || 10000);
+const PUBLIC_DIR = path.join(__dirname, "public");
+const MAX_BODY = 64 * 1024;
+const MIME = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".webmanifest": "application/manifest+json; charset=utf-8"
+};
+const requests = new Map();
+
+function send(res, status, body, type = "application/json; charset=utf-8") {
+  res.writeHead(status, {
+    "Content-Type": type,
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "no-store"
+  });
+  res.end(typeof body === "string" ? body : JSON.stringify(body));
+}
+function readJson(req) {
+  return new Promise((resolve, reject) => {
+    let raw = "";
+    req.on("data", chunk => {
+      raw += chunk;
+      if (raw.length > MAX_BODY) {
+        reject(new Error("A solicitação é muito grande."));
+        req.destroy();
+      }
+    });
+    req.on("end", () => {
+      try { resolve(JSON.parse(raw || "{}")); }
+      catch { reject(new Error("Formato de mensagem inválido.")); }
+    });
+    req.on("error", reject);
+  });
+}
+function rateLimit(req) {
+  const ip = req.headers["x-forwarded-for"]?.split(",")[0]?.trim() || req.socket.remoteAddress || "unknown";
+  const now = Date.now();
+  const entry = requests.get(ip) || { start: now, count: 0 };
+  if (now - entry.start > 10 * 60 * 1000) {
+    entry.start = now;
+    entry.count = 0;
+  }
+  entry.count++;
+  requests.set(ip, entry);
+  if (requests.size > 5000) requests.clear();
+  return entry.count <= 30;
+}
+function providerReady() {
+  return Boolean(process.env.AI_API_KEY && process.env.AI_MODEL && process.env.AI_BASE_URL);
+}
+async function askModel(messages) {
+  const base = process.env.AI_BASE_URL.replace(/\/+$/, "");
+  const endpoint = base.endsWith("/chat/completions") ? base : base + "/chat/completions";
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 60000);
+  try {
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + process.env.AI_API_KEY
+      },
+      body: JSON.stringify({
+        model: process.env.AI_MODEL,
+        messages,
+        temperature: 0.7
+      }),
+      signal: controller.signal
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const detail = data.error?.message || data.message || "HTTP " + response.status;
+      throw new Error("O provedor de IA recusou a solicitação: " + detail);
+    }
+    const reply = data.choices?.[0]?.message?.content;
+    if (typeof reply !== "string" || !reply.trim()) throw new Error("O provedor não retornou uma resposta em texto.");
+    return reply.trim();
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+function serveFile(req, res, pathname) {
+  let decoded;
+  try { decoded = decodeURIComponent(pathname); }
+  catch { return send(res, 400, "Endereço inválido.", "text/plain; charset=utf-8"); }
+  const relative = decoded === "/" ? "index.html" : decoded.replace(/^\/+/, "");
+  const file = path.resolve(PUBLIC_DIR, relative);
+  if (file !== PUBLIC_DIR && !file.startsWith(PUBLIC_DIR + path.sep)) {
+    return send(res, 403, "Acesso negado.", "text/plain; charset=utf-8");
+  }
+  fs.readFile(file, (error, content) => {
+    if (error) return send(res, 404, "Não encontrado.", "text/plain; charset=utf-8");
+    send(res, 200, content, MIME[path.extname(file)] || "application/octet-stream");
+  });
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, "http://localhost");
+  if (req.method === "GET" && url.pathname === "/api/status") {
+    return send(res, 200, {
+      app: "ASTRA AI",
+      server: "online",
+      aiConfigured: providerReady(),
+      provider: process.env.AI_PROVIDER_NAME || "API compatível"
+    });
+  }
+  if (req.method === "POST" && url.pathname === "/api/chat") {
+    if (!rateLimit(req)) return send(res, 429, { error: "Muitas mensagens em pouco tempo. Aguarde alguns minutos." });
+    try {
+      const body = await readJson(req);
+      const message = String(body.message || "").trim();
+      if (!message) return send(res, 400, { error: "Escreva uma mensagem." });
+      if (message.length > 12000) return send(res, 413, { error: "A mensagem passou do limite de 12.000 caracteres." });
+      if (!providerReady()) {
+        return send(res, 503, { error: "O servidor está online, mas falta configurar o provedor de IA no Render (AI_BASE_URL, AI_MODEL e AI_API_KEY)." });
+      }
+      const history = Array.isArray(body.history) ? body.history.slice(-12) : [];
+      const messages = [
+        {
+          role: "system",
+          content: "Você é ASTRA AI, um assistente útil, claro, honesto e cuidadoso. Responda em português brasileiro quando a pessoa escrever em português. Não invente fatos; quando não souber, diga isso. Organize respostas complexas com títulos e listas."
+        },
+        ...history
+          .filter(item => item && ["user", "assistant"].includes(item.role))
+          .map(item => ({ role: item.role, content: String(item.text || item.content || "").slice(0, 12000) }))
+          .filter(item => item.content.trim()),
+        { role: "user", content: message }
+      ];
+      const reply = await askModel(messages);
+      return send(res, 200, { reply, provider: process.env.AI_PROVIDER_NAME || "API compatível" });
+    } catch (error) {
+      const timedOut = error.name === "AbortError";
+      return send(res, timedOut ? 504 : 502, {
+        error: timedOut ? "O provedor demorou demais para responder. Tente novamente." : error.message || "Erro ao consultar o provedor de IA."
+      });
+    }
+  }
+  if (req.method !== "GET" && req.method !== "HEAD") {
+    return send(res, 405, { error: "Método não permitido." });
+  }
+  serveFile(req, res, url.pathname);
+});
+
+server.listen(PORT, "0.0.0.0", () => {
+  console.log("ASTRA AI iniciado na porta " + PORT);
+});
