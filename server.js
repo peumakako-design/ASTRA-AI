@@ -64,7 +64,7 @@ function providerReady() {
   return Boolean(process.env.AI_API_KEY && process.env.AI_MODEL && process.env.AI_BASE_URL);
 }
 async function streamModel(messages, res, req) {
-  const base = process.env.AI_BASE_URL.replace(/\\/+$/, "");
+  const base = process.env.AI_BASE_URL.replace(/\/+$/, "");
   const endpoint = base.endsWith("/chat/completions") ? base : base + "/chat/completions";
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 60000);
@@ -107,7 +107,7 @@ async function streamModel(messages, res, req) {
       const { value, done } = await reader.read();
       if (done) break;
       buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split("\\n");
+      const lines = buffer.split("\n");
       buffer = lines.pop() || "";
       for (const line of lines) {
         if (!line.startsWith("data:")) continue;
@@ -117,19 +117,19 @@ async function streamModel(messages, res, req) {
           const item = JSON.parse(payload);
           const token = item.choices?.[0]?.delta?.content;
           if (typeof token === "string" && token) {
-            res.write("data: " + JSON.stringify({ token }) + "\\n\\n");
+            res.write("data: " + JSON.stringify({ token }) + "\n\n");
           }
         } catch {}
       }
     }
-    res.write("data: " + JSON.stringify({ done: true }) + "\\n\\n");
+    res.write("data: " + JSON.stringify({ done: true }) + "\n\n");
     res.end();
   } catch (error) {
     const message = error.name === "AbortError"
       ? "O provedor demorou demais para responder. Tente novamente."
       : error.message || "Erro ao consultar o provedor de IA.";
     if (res.headersSent) {
-      res.write("data: " + JSON.stringify({ error: message }) + "\\n\\n");
+      res.write("data: " + JSON.stringify({ error: message }) + "\n\n");
       res.end();
     } else {
       send(res, error.name === "AbortError" ? 504 : 502, { error: message }, "application/json; charset=utf-8", req);
