@@ -144,7 +144,7 @@ async function readStream(response, onToken) {
 }
 
 async function summarizeOlderContext(chat) {
-  const recentLimit = chat.summary ? RECENT_CONTEXT_MESSAGES - 1 : RECENT_CONTEXT_MESSAGES;
+  const recentLimit = RECENT_CONTEXT_MESSAGES - 1;
   const olderEnd = chat.messages.length - recentLimit - 1;
   const start = chat.summarizedCount || 0;
   const pendingCount = olderEnd - start;
