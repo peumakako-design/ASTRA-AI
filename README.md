@@ -1,32 +1,45 @@
 # ASTRA AI
 
-Interface web de conversa da ASTRA AI, com layout responsivo inspirado em assistentes modernos de chat.
+Assistente web de conversa, responsivo para celular e computador, com backend Node.js.
 
-## O que está no repositório agora
+## Publicação no Render
 
-- Interface em português, adaptada para celular e computador.
-- Menu lateral com conversas recentes durante a sessão.
-- Nova conversa, sugestões iniciais e envio por Enter.
-- Layout escuro, área de mensagens e caixa de composição.
-- Configuração inicial para publicar a interface como site estático no Render.
+O repositório usa Blueprint. O arquivo `render.yaml` configura um serviço Node.js que entrega a interface e a API no mesmo endereço.
 
-## Publicar a interface
+1. Abra o painel do Render e entre no Blueprint que está conectado a este repositório.
+2. Sincronize o Blueprint com o repositório para aplicar a mudança de **Static Site** para **Web Service (Node)**.
+3. Aguarde o deploy terminar e abra a URL `.onrender.com`.
+4. No serviço, abra **Environment** e adicione as variáveis abaixo.
 
-1. Abra https://dashboard.render.com/ e entre na sua conta.
-2. Escolha **New → Blueprint**.
-3. Conecte o repositório `peumakako-design/ASTRA-AI`.
-4. O Render vai ler o arquivo `render.yaml` e preparar o site estático.
-5. Aguarde o deploy e abra o endereço `.onrender.com` fornecido pelo Render.
+## Configurar o provedor de IA
 
-## Estado atual e limitações
+O backend aceita provedores compatíveis com a API Chat Completions. Configure no Render:
 
-Esta versão publica a **interface**. O servidor de IA, autenticação, armazenamento persistente de conversas e integração com um provedor de modelo ainda precisam ser conectados antes de funcionar como um ChatGPT completo. Sem essa integração, a tela abre, mas as respostas reais não estarão disponíveis.
+| Variável | Valor |
+|---|---|
+| `AI_BASE_URL` | URL base da API, por exemplo terminando em `/v1` |
+| `AI_MODEL` | Identificador exato do modelo oferecido pelo provedor |
+| `AI_API_KEY` | Chave privada gerada pelo provedor |
+| `AI_PROVIDER_NAME` | Nome para exibição/log, opcional |
 
-Não coloque chaves privadas em arquivos públicos, no navegador ou no GitHub. As chaves de API devem ficar apenas como variáveis secretas no servidor. Nunca use uma chave Supabase `service_role` no frontend.
+Depois de salvar as variáveis, o Render reinicia o serviço. Confira `/api/status`: `aiConfigured` deve aparecer como `true`.
 
-## Próximas etapas técnicas
+**Segurança:** nunca coloque `AI_API_KEY` no HTML, JavaScript, ZIP público ou GitHub. Ela deve existir somente como variável secreta no servidor Render. Não envie sua chave nesta conversa. Serviços de IA podem cobrar por uso; peça a um responsável para configurar a conta e limites de gastos antes de ativar qualquer cobrança.
 
-- Adicionar o backend Node.js e configurar as rotas de chat.
-- Configurar autenticação e banco de dados.
-- Conectar um provedor de IA por variáveis de ambiente protegidas.
-- Implementar histórico persistente e controles de conta.
+## API
+
+- `GET /api/status` — informa se o servidor e a configuração do provedor estão ativos.
+- `POST /api/chat` — recebe `{ "message": "...", "history": [] }` e devolve `{ "reply": "..." }`.
+
+O servidor limita o tamanho das mensagens, mantém um limite básico de solicitações por IP e não registra o conteúdo das conversas em banco de dados. O histórico atual fica apenas na memória da página e é perdido ao recarregar.
+
+## Desenvolvimento local
+
+Requer Node.js 20 ou superior.
+
+```bash
+npm install
+npm start
+```
+
+Abra `http://localhost:10000`. Sem as três variáveis obrigatórias do provedor, a API informa que a IA ainda não foi configurada.
