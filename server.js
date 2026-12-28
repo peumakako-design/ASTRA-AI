@@ -47,18 +47,19 @@ function readJson(req) {
     req.on("error", reject);
   });
 }
-function rateLimit(req) {
+function rateLimit(req, bucket = "chat", limit = 30) {
   const ip = req.headers["x-forwarded-for"]?.split(",")[0]?.trim() || req.socket.remoteAddress || "unknown";
+  const key = bucket + ":" + ip;
   const now = Date.now();
-  const entry = requests.get(ip) || { start: now, count: 0 };
+  const entry = requests.get(key) || { start: now, count: 0 };
   if (now - entry.start > 10 * 60 * 1000) {
     entry.start = now;
     entry.count = 0;
   }
   entry.count++;
-  requests.set(ip, entry);
+  requests.set(key, entry);
   if (requests.size > 5000) requests.clear();
-  return entry.count <= 30;
+  return entry.count <= limit;
 }
 function providerReady() {
   return Boolean(process.env.AI_API_KEY && process.env.AI_MODEL && process.env.AI_BASE_URL);
@@ -178,6 +179,40 @@ const server = http.createServer(async (req, res) => {
     }, "application/json; charset=utf-8", req);
   }
 
+
+  if (req.method === "POST" && url.pathname === "/api/summarize") {
+    if (!rateLimit(req, "summary", 20)) {
+      return send(res, 429, { error: "Muitas atualizações de contexto. Aguarde um pouco." }, "application/json; charset=utf-8", req);
+    }
+    try {
+      const body = await readJson(req);
+      if (!providerReady()) {
+        return send(res, 503, { error: "O provedor de IA ainda não está configurado no servidor." }, "application/json; charset=utf-8", req);
+      }
+      const previousSummary = String(body.summary || "").slice(0, 7000);
+      const history = Array.isArray(body.history) ? body.history.slice(-9) : [];
+      const messages = [
+        {
+          role: "system",
+          content: "Você mantém a memória de contexto de uma conversa. Atualize o resumo anterior usando as mensagens novas. Preserve fatos concretos, nomes, preferências, objetivos, decisões, restrições, números importantes e perguntas ainda não resolvidas. Remova repetições e detalhes sem utilidade futura. Não invente nada. Escreva um resumo compacto em português brasileiro, em terceira pessoa, com até 1800 caracteres. Retorne somente o resumo."
+        },
+        ...(previousSummary ? [{ role: "system", content: "Resumo anterior confirmado:\n" + previousSummary }] : []),
+        ...history
+          .filter(item => item && ["user", "assistant"].includes(item.role))
+          .map(item => ({
+            role: item.role,
+            content: String(item.text || item.content || "").slice(0, 5000)
+          }))
+          .filter(item => item.content.trim()),
+        { role: "user", content: "Atualize a memória compacta com as mensagens acima. Não responda à conversa; produza somente o resumo atualizado." }
+      ];
+      if (messages.length > 12) messages.splice(2, messages.length - 12);
+      return await streamModel(messages, res, req);
+    } catch (error) {
+      return send(res, 502, { error: error.message || "Não foi possível atualizar o contexto." }, "application/json; charset=utf-8", req);
+    }
+  }
+
   if (req.method === "POST" && url.pathname === "/api/chat") {
     if (!rateLimit(req)) {
       return send(res, 429, { error: "Muitas mensagens em pouco tempo. Aguarde alguns minutos." }, "application/json; charset=utf-8", req);
@@ -196,12 +231,14 @@ const server = http.createServer(async (req, res) => {
           error: "O servidor está online, mas falta configurar o provedor de IA no Render (AI_BASE_URL, AI_MODEL e AI_API_KEY)."
         }, "application/json; charset=utf-8", req);
       }
-      const history = Array.isArray(body.history) ? body.history.slice(-10) : [];
+      const summary = String(body.summary || "").slice(0, 7000);
+      const history = Array.isArray(body.history) ? body.history.slice(summary ? -9 : -10) : [];
       const messages = [
         {
           role: "system",
           content: "Você é ASTRA AI, um assistente útil, claro, honesto e cuidadoso. Responda em português brasileiro quando a pessoa escrever em português. Não invente fatos; quando não souber, diga isso. Organize respostas complexas com títulos e listas."
         },
+        ...(summary ? [{ role: "system", content: "Resumo do contexto anterior da conversa (use como memória, mas priorize as mensagens recentes):\\n" + summary }] : []),
         ...history
           .filter(item => item && ["user", "assistant"].includes(item.role))
           .map(item => ({
