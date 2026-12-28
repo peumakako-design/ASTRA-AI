@@ -233,20 +233,22 @@ const server = http.createServer(async (req, res) => {
       }
       const summary = String(body.summary || "").slice(0, 7000);
       const history = Array.isArray(body.history) ? body.history.slice(-8) : [];
+      const context = [
+        summary ? "Resumo anterior da conversa:\n" + summary : "",
+        ...history
+          .filter(item => item && ["user", "assistant"].includes(item.role))
+          .map(item => (item.role === "user" ? "Usuário: " : "ASTRA: ") + String(item.text || item.content || "").slice(0, 3000))
+          .filter(item => item.trim())
+      ].filter(Boolean).join("\n\n");
+      const userContent = context
+        ? "Contexto anterior (use apenas como referência):\n" + context + "\n\nMensagem atual do usuário:\n" + message
+        : message;
       const messages = [
         {
           role: "system",
           content: "Você é ASTRA AI, um assistente útil, claro, honesto e cuidadoso. Responda em português brasileiro quando a pessoa escrever em português. Não invente fatos; quando não souber, diga isso. Organize respostas complexas com títulos e listas."
         },
-        ...(summary ? [{ role: "system", content: "Resumo do contexto anterior da conversa (use como memória, mas priorize as mensagens recentes):\\n" + summary }] : []),
-        ...history
-          .filter(item => item && ["user", "assistant"].includes(item.role))
-          .map(item => ({
-            role: item.role,
-            content: String(item.text || item.content || "").slice(0, 12000)
-          }))
-          .filter(item => item.content.trim()),
-        { role: "user", content: message }
+        { role: "user", content: userContent }
       ];
       return await streamModel(messages, res, req);
     } catch (error) {
