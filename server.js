@@ -190,7 +190,7 @@ const server = http.createServer(async (req, res) => {
         return send(res, 503, { error: "O provedor de IA ainda não está configurado no servidor." }, "application/json; charset=utf-8", req);
       }
       const previousSummary = String(body.summary || "").slice(0, 7000);
-      const history = Array.isArray(body.history) ? body.history.slice(-9) : [];
+      const history = Array.isArray(body.history) ? body.history.slice(-8) : [];
       const messages = [
         {
           role: "system",
@@ -206,7 +206,7 @@ const server = http.createServer(async (req, res) => {
           .filter(item => item.content.trim()),
         { role: "user", content: "Atualize a memória compacta com as mensagens acima. Não responda à conversa; produza somente o resumo atualizado." }
       ];
-      if (messages.length > 12) messages.splice(2, messages.length - 12);
+      if (messages.length > 11) messages.splice(2, messages.length - 11);
       return await streamModel(messages, res, req);
     } catch (error) {
       return send(res, 502, { error: error.message || "Não foi possível atualizar o contexto." }, "application/json; charset=utf-8", req);
@@ -232,7 +232,7 @@ const server = http.createServer(async (req, res) => {
         }, "application/json; charset=utf-8", req);
       }
       const summary = String(body.summary || "").slice(0, 7000);
-      const history = Array.isArray(body.history) ? body.history.slice(summary ? -9 : -10) : [];
+      const history = Array.isArray(body.history) ? body.history.slice(-8) : [];
       const messages = [
         {
           role: "system",
