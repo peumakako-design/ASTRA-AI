@@ -8,12 +8,39 @@ const send = $("#sendBtn");
 const API_BASE = "https://astra-ai-api.onrender.com";
 const MAX_CHAT_MESSAGES = 100;
 const RECENT_CONTEXT_MESSAGES = 10;
+const STORAGE_KEY = "astra-ai-chats-v1";
 let chats = [];
 let activeId = null;
 let busy = false;
 
 const makeId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 function activeChat() { return chats.find(c => c.id === activeId); }
+
+function persistChats() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ chats, activeId })); } catch (error) { console.warn("ASTRA: não foi possível salvar o histórico neste dispositivo.", error); }
+}
+
+function loadChats() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+    if (saved && Array.isArray(saved.chats)) {
+      chats = saved.chats.filter(c => c && typeof c.id === "string" && Array.isArray(c.messages)).slice(-50).map(c => ({
+        id: c.id,
+        title: String(c.title || "Conversa").slice(0, 80),
+        messages: c.messages.filter(m => m && ["user", "assistant"].includes(m.role)).slice(-MAX_CHAT_MESSAGES).map(m => ({ role: m.role, text: String(m.text || "").slice(0, 12000) })),
+        summary: String(c.summary || "").slice(0, 7000),
+        summarizedCount: Math.max(0, Math.min(Number(c.summarizedCount) || 0, c.messages.length))
+      }));
+      activeId = chats.some(c => c.id === saved.activeId) ? saved.activeId : (chats.at(-1)?.id || null);
+    }
+  } catch (error) {
+    console.warn("ASTRA: histórico local inválido; iniciando uma conversa nova.", error);
+    chats = [];
+    activeId = null;
+  }
+  if (!activeChat()) loadChats();
+  else { renderChat(); renderHistory(); }
+}
 
 function renderHistory() {
   history.innerHTML = "";
@@ -24,6 +51,7 @@ function renderHistory() {
     b.onclick = () => { activeId = c.id; renderChat(); renderHistory(); closeMenu(); };
     history.append(b);
   });
+  persistChats();
 }
 
 function addMessage(role, text) {
