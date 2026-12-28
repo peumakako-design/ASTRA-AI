@@ -5,6 +5,7 @@ const path = require("node:path");
 const PORT = Number(process.env.PORT || 10000);
 const PUBLIC_DIR = path.join(__dirname, "public");
 const MAX_BODY = 64 * 1024;
+const DEFAULT_ORIGIN = "https://astra-ai-hwam.onrender.com";
 const MIME = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
@@ -15,11 +16,17 @@ const MIME = {
 };
 const requests = new Map();
 
-function send(res, status, body, type = "application/json; charset=utf-8") {
+function send(res, status, body, type = "application/json; charset=utf-8", req = null) {
+  const origin = req?.headers?.origin || "";
+  const allowedOrigin = process.env.ASTRA_FRONTEND_ORIGIN || DEFAULT_ORIGIN;
+  const cors = origin === allowedOrigin
+    ? { "Access-Control-Allow-Origin": origin, "Vary": "Origin" }
+    : {};
   res.writeHead(status, {
     "Content-Type": type,
     "X-Content-Type-Options": "nosniff",
-    "Cache-Control": "no-store"
+    "Cache-Control": "no-store",
+    ...cors
   });
   res.end(typeof body === "string" ? body : JSON.stringify(body));
 }
@@ -81,13 +88,15 @@ async function askModel(messages) {
       throw new Error("O provedor de IA recusou a solicitação: " + detail);
     }
     const reply = data.choices?.[0]?.message?.content;
-    if (typeof reply !== "string" || !reply.trim()) throw new Error("O provedor não retornou uma resposta em texto.");
+    if (typeof reply !== "string" || !reply.trim()) {
+      throw new Error("O provedor não retornou uma resposta em texto.");
+    }
     return reply.trim();
   } finally {
     clearTimeout(timeout);
   }
 }
-function serveFile(req, res, pathname) {
+function serveFile(res, pathname) {
   let decoded;
   try { decoded = decodeURIComponent(pathname); }
   catch { return send(res, 400, "Endereço inválido.", "text/plain; charset=utf-8"); }
@@ -103,24 +112,47 @@ function serveFile(req, res, pathname) {
 }
 
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, "http://localhost");\n  if (req.method === "OPTIONS") {\n    const origin = req.headers.origin || "";\n    const allowedOrigin = process.env.ASTRA_FRONTEND_ORIGIN || "https://astra-ai-hwam.onrender.com";\n    if (origin !== allowedOrigin) return send(res, 403, { error: "Origem não permitida." });\n    res.writeHead(204, { "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type", "Vary": "Origin" });\n    return res.end();\n  }
+  const url = new URL(req.url, "http://localhost");
+  const allowedOrigin = process.env.ASTRA_FRONTEND_ORIGIN || DEFAULT_ORIGIN;
+
+  if (req.method === "OPTIONS") {
+    const origin = req.headers.origin || "";
+    if (origin !== allowedOrigin) return send(res, 403, { error: "Origem não permitida." });
+    res.writeHead(204, {
+      "Access-Control-Allow-Origin": origin,
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type",
+      "Vary": "Origin"
+    });
+    return res.end();
+  }
+
   if (req.method === "GET" && url.pathname === "/api/status") {
     return send(res, 200, {
       app: "ASTRA AI",
       server: "online",
       aiConfigured: providerReady(),
       provider: process.env.AI_PROVIDER_NAME || "API compatível"
-    });
+    }, "application/json; charset=utf-8", req);
   }
+
   if (req.method === "POST" && url.pathname === "/api/chat") {
-    if (!rateLimit(req)) return send(res, 429, { error: "Muitas mensagens em pouco tempo. Aguarde alguns minutos." });
+    if (!rateLimit(req)) {
+      return send(res, 429, { error: "Muitas mensagens em pouco tempo. Aguarde alguns minutos." }, "application/json; charset=utf-8", req);
+    }
     try {
       const body = await readJson(req);
       const message = String(body.message || "").trim();
-      if (!message) return send(res, 400, { error: "Escreva uma mensagem." }, "application/json; charset=utf-8", req);
-      if (message.length > 12000) return send(res, 413, { error: "A mensagem passou do limite de 12.000 caracteres." }, "application/json; charset=utf-8", req);
+      if (!message) {
+        return send(res, 400, { error: "Escreva uma mensagem." }, "application/json; charset=utf-8", req);
+      }
+      if (message.length > 12000) {
+        return send(res, 413, { error: "A mensagem passou do limite de 12.000 caracteres." }, "application/json; charset=utf-8", req);
+      }
       if (!providerReady()) {
-        return send(res, 503, { error: "O servidor está online, mas falta configurar o provedor de IA no Render (AI_BASE_URL, AI_MODEL e AI_API_KEY)." }, "application/json; charset=utf-8", req);
+        return send(res, 503, {
+          error: "O servidor está online, mas falta configurar o provedor de IA no Render (AI_BASE_URL, AI_MODEL e AI_API_KEY)."
+        }, "application/json; charset=utf-8", req);
       }
       const history = Array.isArray(body.history) ? body.history.slice(-12) : [];
       const messages = [
@@ -130,25 +162,34 @@ const server = http.createServer(async (req, res) => {
         },
         ...history
           .filter(item => item && ["user", "assistant"].includes(item.role))
-          .map(item => ({ role: item.role, content: String(item.text || item.content || "").slice(0, 12000) }))
+          .map(item => ({
+            role: item.role,
+            content: String(item.text || item.content || "").slice(0, 12000)
+          }))
           .filter(item => item.content.trim()),
         { role: "user", content: message }
       ];
       const reply = await askModel(messages);
-      return send(res, 200, { reply, provider: process.env.AI_PROVIDER_NAME || "API compatível" }, "application/json; charset=utf-8", req);
+      return send(res, 200, {
+        reply,
+        provider: process.env.AI_PROVIDER_NAME || "API compatível"
+      }, "application/json; charset=utf-8", req);
     } catch (error) {
       const timedOut = error.name === "AbortError";
       return send(res, timedOut ? 504 : 502, {
-        error: timedOut ? "O provedor demorou demais para responder. Tente novamente." : error.message || "Erro ao consultar o provedor de IA."
-      });
+        error: timedOut
+          ? "O provedor demorou demais para responder. Tente novamente."
+          : error.message || "Erro ao consultar o provedor de IA."
+      }, "application/json; charset=utf-8", req);
     }
   }
+
   if (req.method !== "GET" && req.method !== "HEAD") {
     return send(res, 405, { error: "Método não permitido." });
   }
-  serveFile(req, res, url.pathname);
+  serveFile(res, url.pathname);
 });
 
 server.listen(PORT, "0.0.0.0", () => {
-  console.log("ASTRA AI iniciado na porta " + PORT);
+  console.log("ASTRA AI API iniciado na porta " + PORT);
 });
