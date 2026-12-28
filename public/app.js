@@ -116,10 +116,11 @@ async function readStream(response, onToken) {
 }
 
 async function summarizeOlderContext(chat) {
-  const olderEnd = chat.messages.length - RECENT_CONTEXT_MESSAGES - 1;
+  const recentLimit = chat.summary ? RECENT_CONTEXT_MESSAGES - 1 : RECENT_CONTEXT_MESSAGES;
+  const olderEnd = chat.messages.length - recentLimit - 1;
   const start = chat.summarizedCount || 0;
   const pendingCount = olderEnd - start;
-  if (pendingCount < 4) return;
+  if (pendingCount <= 0) return;
   const end = Math.min(olderEnd, start + 9);
   const batch = chat.messages.slice(start, end);
   if (!batch.length) return;
