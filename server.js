@@ -63,13 +63,18 @@ function rateLimit(req) {
 function providerReady() {
   return Boolean(process.env.AI_API_KEY && process.env.AI_MODEL && process.env.AI_BASE_URL);
 }
-async function askModel(messages) {
-  const base = process.env.AI_BASE_URL.replace(/\/+$/, "");
+async function streamModel(messages, res, req) {
+  const base = process.env.AI_BASE_URL.replace(/\\/+$/, "");
   const endpoint = base.endsWith("/chat/completions") ? base : base + "/chat/completions";
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 60000);
+  const origin = req.headers.origin || "";
+  const allowedOrigin = process.env.ASTRA_FRONTEND_ORIGIN || DEFAULT_ORIGIN;
+  const cors = origin === allowedOrigin
+    ? { "Access-Control-Allow-Origin": origin, "Vary": "Origin" }
+    : {};
   try {
-    const response = await fetch(endpoint, {
+    const upstream = await fetch(endpoint, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -78,20 +83,57 @@ async function askModel(messages) {
       body: JSON.stringify({
         model: process.env.AI_MODEL,
         messages,
-        temperature: 0.7
+        temperature: 0.7,
+        stream: true
       }),
       signal: controller.signal
     });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      const detail = data.error?.message || data.message || "HTTP " + response.status;
-      throw new Error("O provedor de IA recusou a solicitação: " + detail);
+    if (!upstream.ok) {
+      const data = await upstream.json().catch(() => ({}));
+      throw new Error(data.error?.message || data.message || "HTTP " + upstream.status);
     }
-    const reply = data.choices?.[0]?.message?.content;
-    if (typeof reply !== "string" || !reply.trim()) {
-      throw new Error("O provedor não retornou uma resposta em texto.");
+    if (!upstream.body) throw new Error("O provedor não oferece resposta em streaming.");
+    res.writeHead(200, {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      "Connection": "keep-alive",
+      "X-Accel-Buffering": "no",
+      ...cors
+    });
+    const reader = upstream.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\\n");
+      buffer = lines.pop() || "";
+      for (const line of lines) {
+        if (!line.startsWith("data:")) continue;
+        const payload = line.slice(5).trim();
+        if (!payload || payload === "[DONE]") continue;
+        try {
+          const item = JSON.parse(payload);
+          const token = item.choices?.[0]?.delta?.content;
+          if (typeof token === "string" && token) {
+            res.write("data: " + JSON.stringify({ token }) + "\\n\\n");
+          }
+        } catch {}
+      }
     }
-    return reply.trim();
+    res.write("data: " + JSON.stringify({ done: true }) + "\\n\\n");
+    res.end();
+  } catch (error) {
+    const message = error.name === "AbortError"
+      ? "O provedor demorou demais para responder. Tente novamente."
+      : error.message || "Erro ao consultar o provedor de IA.";
+    if (res.headersSent) {
+      res.write("data: " + JSON.stringify({ error: message }) + "\\n\\n");
+      res.end();
+    } else {
+      send(res, error.name === "AbortError" ? 504 : 502, { error: message }, "application/json; charset=utf-8", req);
+    }
   } finally {
     clearTimeout(timeout);
   }
@@ -169,11 +211,7 @@ const server = http.createServer(async (req, res) => {
           .filter(item => item.content.trim()),
         { role: "user", content: message }
       ];
-      const reply = await askModel(messages);
-      return send(res, 200, {
-        reply,
-        provider: process.env.AI_PROVIDER_NAME || "API compatível"
-      }, "application/json; charset=utf-8", req);
+      return await streamModel(messages, res, req);
     } catch (error) {
       const timedOut = error.name === "AbortError";
       return send(res, timedOut ? 504 : 502, {
