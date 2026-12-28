@@ -191,22 +191,22 @@ const server = http.createServer(async (req, res) => {
       }
       const previousSummary = String(body.summary || "").slice(0, 7000);
       const history = Array.isArray(body.history) ? body.history.slice(-8) : [];
+      const transcript = history
+        .filter(item => item && ["user", "assistant"].includes(item.role))
+        .map(item => (item.role === "user" ? "Usuário: " : "ASTRA: ") + String(item.text || item.content || "").slice(0, 3000))
+        .filter(item => item.trim())
+        .join("\n\n");
+      const prompt = [
+        previousSummary ? "Resumo anterior confirmado:\n" + previousSummary : "",
+        transcript ? "Mensagens novas:\n" + transcript : ""
+      ].filter(Boolean).join("\n\n");
       const messages = [
         {
           role: "system",
-          content: "Você mantém a memória de contexto de uma conversa. Atualize o resumo anterior usando as mensagens novas. Preserve fatos concretos, nomes, preferências, objetivos, decisões, restrições, números importantes e perguntas ainda não resolvidas. Remova repetições e detalhes sem utilidade futura. Não invente nada. Escreva um resumo compacto em português brasileiro, em terceira pessoa, com até 1800 caracteres. Retorne somente o resumo."
+          content: "Atualize um resumo compacto de conversa em português brasileiro. Preserve fatos, preferências, objetivos, decisões, restrições e perguntas pendentes. Não invente. Limite a 1800 caracteres. Retorne somente o resumo."
         },
-        ...(previousSummary ? [{ role: "system", content: "Resumo anterior confirmado:\n" + previousSummary }] : []),
-        ...history
-          .filter(item => item && ["user", "assistant"].includes(item.role))
-          .map(item => ({
-            role: item.role,
-            content: String(item.text || item.content || "").slice(0, 5000)
-          }))
-          .filter(item => item.content.trim()),
-        { role: "user", content: "Atualize a memória compacta com as mensagens acima. Não responda à conversa; produza somente o resumo atualizado." }
+        { role: "user", content: prompt || "Ainda não há contexto para resumir." }
       ];
-      if (messages.length > 11) messages.splice(2, messages.length - 11);
       return await streamModel(messages, res, req);
     } catch (error) {
       return send(res, 502, { error: error.message || "Não foi possível atualizar o contexto." }, "application/json; charset=utf-8", req);
