@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#212121">
+  <meta name="description" content="ASTRA AI — seu espaço de conversa e ideias.">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <title>ASTRA AI</title>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="side-top">
+        <a class="brand" href="/" aria-label="ASTRA AI início"><span class="brand-mark">✳</span><span>ASTRA</span></a>
+        <button class="icon-btn mobile-close" id="closeSidebar" aria-label="Fechar menu">×</button>
+      </div>
+      <button class="new-chat" id="newChat"><span>＋</span> Nova conversa</button>
+      <div class="history-label">Recentes</div>
+      <nav id="history" class="history-list" aria-label="Conversas recentes"></nav>
+      <div class="sidebar-bottom">
+        <div class="profile-avatar">A</div>
+        <div class="profile-copy"><strong>ASTRA AI</strong><span>Assistente pessoal</span></div>
+        <button class="icon-btn" id="settingsBtn" aria-label="Configurações">⚙</button>
+      </div>
+    </aside>
+    <div class="scrim" id="scrim"></div>
+    <main class="main">
+      <header class="topbar">
+        <button class="icon-btn menu-btn" id="openSidebar" aria-label="Abrir menu">☰</button>
+        <div class="model-select">ASTRA <span>▾</span></div>
+        <button class="share-btn" id="shareBtn">Compartilhar ↗</button>
+      </header>
+      <section class="chat-area" id="chatArea">
+        <div class="welcome" id="welcome">
+          <div class="welcome-symbol">✳</div>
+          <h1>O que vamos explorar hoje?</h1>
+          <p>Converse, aprenda, planeje e transforme ideias em realidade.</p>
+          <div class="suggestions">
+            <button class="suggestion" data-prompt="Me ajude a aprender algo novo hoje."><span>◈</span><b>Aprender algo novo</b><small>Explique um assunto com clareza</small></button>
+            <button class="suggestion" data-prompt="Me ajude a organizar minhas ideias e criar um plano."><span>▤</span><b>Organizar ideias</b><small>Transforme pensamentos em planos</small></button>
+            <button class="suggestion" data-prompt="Me ajude a escrever um texto bem feito."><span>✎</span><b>Escrever</b><small>Crie ou melhore um texto</small></button>
+            <button class="suggestion" data-prompt="Me explique um conceito difícil de forma simples."><span>⌘</span><b>Resolver dúvidas</b><small>Entenda passo a passo</small></button>
+          </div>
+        </div>
+        <div class="messages" id="messages" aria-live="polite"></div>
+      </section>
+      <footer class="composer-wrap">
+        <form class="composer" id="chatForm">
+          <textarea id="messageInput" rows="1" placeholder="Pergunte alguma coisa" aria-label="Mensagem" maxlength="12000"></textarea>
+          <div class="composer-tools">
+            <span class="composer-hint">A ASTRA pode cometer erros. Confira informações importantes.</span>
+            <button class="send-btn" id="sendBtn" type="submit" aria-label="Enviar mensagem">↑</button>
+          </div>
+        </form>
+        <div class="footer-note">ASTRA AI · Feita para ajudar você a pensar melhor.</div>
+      </footer>
+    </main>
+  </div>
+  <script src="/app.js" defer></script>
+</body>
+</html>
