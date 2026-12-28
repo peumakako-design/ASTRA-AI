@@ -259,4 +259,4 @@ $("#settingsBtn").onclick = () => alert("O provedor de IA é configurado pelo re
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
 }
-newChat();
+loadChats();
