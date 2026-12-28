@@ -1,6 +1,8 @@
 services:
   - type: web
     name: astra-ai
-    runtime: static
-    staticPublishPath: ./public
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
     autoDeploy: true
