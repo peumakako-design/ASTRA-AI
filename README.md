@@ -36,7 +36,7 @@ Depois de salvar as variáveis, o Render reinicia o serviço. Confira `https://a
 - `POST /api/chat` — recebe `{ "message": "...", "history": [], "summary": "..." }` e transmite a resposta em Server-Sent Events (SSE).
 - `POST /api/summarize` — atualiza um resumo compacto do contexto antigo para conversas longas, também em SSE.
 
-O frontend mantém até 100 mensagens na conversa. Para respeitar provedores que aceitam no máximo 12 mensagens por requisição, ele resume mensagens antigas e envia o resumo junto das mensagens recentes. O resumo fica na memória da página e não é persistido após recarregar.
+O frontend mantém até 100 mensagens na conversa. Para respeitar provedores que aceitam no máximo 12 mensagens por requisição, ele resume mensagens antigas e envia o resumo junto das mensagens recentes. O resumo e o histórico ficam salvos localmente no navegador, no dispositivo do usuário. Limpar os dados do navegador remove esse histórico; não há sincronização entre dispositivos nem armazenamento em banco de dados.
 
 O servidor limita o tamanho das mensagens, aplica um limite básico de solicitações por IP e não salva conversas em banco de dados. O histórico fica apenas na memória da página e é perdido ao recarregar.
 
