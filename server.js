@@ -196,7 +196,7 @@ const server = http.createServer(async (req, res) => {
           error: "O servidor está online, mas falta configurar o provedor de IA no Render (AI_BASE_URL, AI_MODEL e AI_API_KEY)."
         }, "application/json; charset=utf-8", req);
       }
-      const history = Array.isArray(body.history) ? body.history.slice(-12) : [];
+      const history = Array.isArray(body.history) ? body.history.slice(-10) : [];
       const messages = [
         {
           role: "system",
