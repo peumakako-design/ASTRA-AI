@@ -38,7 +38,7 @@ function loadChats() {
     chats = [];
     activeId = null;
   }
-  if (!activeChat()) loadChats();
+  if (!activeChat()) newChat();
   else { renderChat(); renderHistory(); }
 }
 
