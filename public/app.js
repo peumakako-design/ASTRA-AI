@@ -149,7 +149,7 @@ async function summarizeOlderContext(chat) {
   const start = chat.summarizedCount || 0;
   const pendingCount = olderEnd - start;
   if (pendingCount <= 0) return;
-  const end = Math.min(olderEnd, start + 9);
+  const end = Math.min(olderEnd, start + 8);
   const batch = chat.messages.slice(start, end);
   if (!batch.length) return;
 
@@ -166,7 +166,7 @@ async function summarizeOlderContext(chat) {
 }
 
 async function askServer(text, chat, onToken) {
-  const previous = chat.messages.slice(0, -1).slice(chat.summary ? -9 : -10);
+  const previous = chat.messages.slice(0, -1).slice(-8);
   const response = await fetch(API_BASE + "/api/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
